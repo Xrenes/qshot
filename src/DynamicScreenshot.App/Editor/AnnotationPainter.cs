@@ -15,15 +15,11 @@ namespace DynamicScreenshot.App.Editor;
 internal static class AnnotationPainter
 {
     public const double HighlighterOpacity = 0.42;
-    private const double StampGlyphFill = 0.48; // the symbol fills about half of the badge
-    private const double StampGlyphWeight = 0.035; // extra outline on the symbol, relative to the sticker size
 
     private static readonly Typeface StepFace = new(new FontFamily(TextAnnotation.DefaultFont), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-    private static readonly Typeface GlyphFace = new(StampCatalog.GlyphFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Dictionary<uint, SolidColorBrush> Brushes = [];
     private static readonly Dictionary<string, FontFamily> Families = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<(string Family, bool Bold, bool Italic), Typeface> Typefaces = [];
-    private static readonly Dictionary<(StampSymbol Symbol, double Size), Geometry> StampGlyphs = [];
 
     public static void Paint(DrawingContext dc, Annotation annotation, EffectCache? effects, PixelBuffer? image, double pixelsPerDip)
     {
@@ -318,52 +314,42 @@ internal static class AnnotationPainter
         dc.DrawText(label, new Point(center.X - (label.Width / 2), center.Y - (label.Height / 2)));
     }
 
-    /// <summary>A round badge with a soft shadow, a white rim and the symbol in a contrasting color.</summary>
+    /// <summary>
+    /// A round badge: a soft two-step shadow, a fill that is lighter at the top, a white rim, and QShot's own symbol
+    /// drawn on a 24-unit grid in the color that contrasts with the badge.
+    /// </summary>
     private static void PaintStamp(DrawingContext dc, StampAnnotation stamp)
     {
-        double radius = stamp.Size / 2;
+        double size = stamp.Size;
+        double radius = size / 2;
         var center = ToPoint(stamp.Center);
-        dc.DrawEllipse(BrushFor(new ArgbColor(70, 0, 0, 0)), null, new Point(center.X, center.Y + (stamp.Size * 0.06)), radius, radius);
-        dc.DrawEllipse(BrushFor(stamp.Color), new Pen(BrushFor(ArgbColor.White), Math.Max(1.5, stamp.Size * 0.07)), center, radius, radius);
-        // The icon font's line symbols are thin at sticker sizes; a matching outline makes every symbol read boldly.
+        dc.DrawEllipse(BrushFor(new ArgbColor(34, 0, 0, 0)), null, new Point(center.X, center.Y + (size * 0.07)), radius * 1.04, radius * 1.04);
+        dc.DrawEllipse(BrushFor(new ArgbColor(52, 0, 0, 0)), null, new Point(center.X, center.Y + (size * 0.035)), radius, radius);
+        dc.DrawEllipse(BadgeFill(stamp.Color), new Pen(BrushFor(ArgbColor.White), Math.Max(1.5, size * 0.065)), center, radius, radius);
+
         var ink = ContrastBrush(stamp.Color);
-        dc.PushTransform(new TranslateTransform(center.X, center.Y));
-        dc.DrawGeometry(ink, new Pen(ink, stamp.Size * StampGlyphWeight) { LineJoin = PenLineJoin.Round }, StampGlyph(stamp.Symbol, stamp.Size * StampGlyphFill));
+        double unit = size / 24;
+        dc.PushTransform(new MatrixTransform(unit, 0, 0, unit, center.X - (12 * unit), center.Y - (12 * unit)));
+        foreach (var part in StampSymbols.For(stamp.Symbol))
+        {
+            dc.DrawGeometry(part.Filled ? ink : null, StampSymbols.PenFor(ink, part.Filled), part.Shape);
+        }
+
         dc.Pop();
     }
 
-    /// <summary>The symbol's outline, scaled to fit a <paramref name="size"/> square centered on (0, 0).</summary>
-    private static Geometry StampGlyph(StampSymbol symbol, double size)
+    /// <summary>The badge's fill: its color, a touch lighter at the top and a touch deeper at the bottom.</summary>
+    private static Brush BadgeFill(ArgbColor color)
     {
-        var key = (symbol, Math.Round(size, 1));
-        if (StampGlyphs.TryGetValue(key, out var cached))
-        {
-            return cached;
-        }
-
-        var text = new FormattedText(
-            StampCatalog.Get(symbol).Glyph.ToString(),
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            GlyphFace,
-            100,
-            BrushFor(ArgbColor.White),
-            1.0);
-        var geometry = text.BuildGeometry(new Point(0, 0));
-        var bounds = geometry.Bounds;
-        if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return Geometry.Empty; // the icon font is missing: the badge still shows its color
-        }
-
-        double scale = key.Item2 / Math.Max(bounds.Width, bounds.Height);
-        var transform = new TransformGroup();
-        transform.Children.Add(new TranslateTransform(-(bounds.X + (bounds.Width / 2)), -(bounds.Y + (bounds.Height / 2))));
-        transform.Children.Add(new ScaleTransform(scale, scale));
-        geometry.Transform = transform;
-        geometry.Freeze();
-        StampGlyphs[key] = geometry;
-        return geometry;
+        static Color Mix(ArgbColor c, byte toward, double share) => Color.FromArgb(
+            c.A,
+            (byte)Math.Round(c.R + ((toward - c.R) * share)),
+            (byte)Math.Round(c.G + ((toward - c.G) * share)),
+            (byte)Math.Round(c.B + ((toward - c.B) * share)));
+        var brush = new LinearGradientBrush(Mix(color, 255, 0.22), Mix(color, 0, 0.12), 90);
+        brush.GradientStops.Insert(1, new GradientStop(Color.FromArgb(color.A, color.R, color.G, color.B), 0.55));
+        brush.Freeze();
+        return brush;
     }
 
     private static void PaintObscure(DrawingContext dc, ObscureAnnotation obscure, EffectCache effects, PixelBuffer image)

@@ -196,7 +196,7 @@ internal partial class CaptureOverlayWindow
             {
                 if (mark is ObscureAnnotation obscure)
                 {
-                    dc.DrawRectangle(shade, null, Editor.AnnotationGeometry.ToRect(obscure.Bounds));
+                    dc.DrawGeometry(shade, null, Editor.AnnotationGeometry.ObscureOutline(obscure));
                 }
                 else if (mark is not SpotlightAnnotation)
                 {

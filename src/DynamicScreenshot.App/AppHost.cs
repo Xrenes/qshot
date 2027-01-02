@@ -61,7 +61,10 @@ internal sealed partial class AppHost : ISettingsHost, IDisposable
     public void Start(bool quiet)
     {
         Log.Info("QShot started.");
-        BecomeDefaultOnFirstRun();
+        if (!Settings.DefaultAppAsked)
+        {
+            Settings = Settings with { IsDefaultScreenshotApp = false }; // Print Screen stays with Windows until the welcome window is answered
+        }
         RegisterHotkey(Settings.Hotkey, notifyOnFailure: true);
         SyncPrintScreen(notifyOnFailure: true);
         SyncStartupRegistration();
@@ -73,9 +76,27 @@ internal sealed partial class AppHost : ISettingsHost, IDisposable
         }
 
         _ = CheckForUpdatesLaterAsync();
-        if (!quiet)
+        if (!Settings.DefaultAppAsked)
+        {
+            ShowWelcomeWindow(); // the first start after installing: the shortcut, and Print Screen
+        }
+        else if (!quiet)
         {
             Welcome();
+        }
+    }
+
+    /// <summary>
+    /// The first start after installing asks the two things in one window: the capture shortcut (Ctrl + PrtSc is
+    /// suggested) and whether Print Screen opens QShot. "Ask me later" changes nothing and asks again next start.
+    /// </summary>
+    internal void ShowWelcomeWindow()
+    {
+        var window = new WelcomeWindow(this);
+        if (window.ShowDialog() == true)
+        {
+            Log.Info($"Set up: {Settings.Hotkey}; Print Screen {(Settings.IsDefaultScreenshotApp ? "opens QShot" : "stays with Windows")}.");
+            Notify("QShot is ready", $"Press {Settings.MainShortcut} to capture. Click the icon in the notification area (^) for settings.");
         }
     }
 
@@ -87,22 +108,6 @@ internal sealed partial class AppHost : ISettingsHost, IDisposable
             Notify("QShot is running", $"Press {Settings.MainShortcut} to capture. Click the icon in the notification area (^) for settings.");
             SaveSettings(Settings with { ShowWelcome = false });
         }
-    }
-
-    /// <summary>
-    /// The first start after installing (the installer opens the app) makes it the screenshot app straight away, with
-    /// no question: Print Screen opens it, and it starts with Windows. Both can be turned off in Settings, and that
-    /// choice is kept from then on (<see cref="AppSettings.DefaultAppAsked"/> marks it as decided).
-    /// </summary>
-    private void BecomeDefaultOnFirstRun()
-    {
-        if (Settings.DefaultAppAsked)
-        {
-            return;
-        }
-
-        Log.Info("First start: Print Screen opens this app, and it starts with Windows.");
-        SaveSettings(Settings with { IsDefaultScreenshotApp = true, DefaultAppAsked = true, LaunchAtStartup = true });
     }
 
     /// <summary>Gives Print Screen back to Windows (when uninstalling).</summary>

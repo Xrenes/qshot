@@ -133,8 +133,111 @@ public enum ObscureMode
     Redact,
 }
 
-/// <summary>Blur, pixelate or solid redaction of an area. On export the original pixels are replaced.</summary>
+/// <summary>The outline a blur, pixelation or redaction covers.</summary>
+public enum ObscureShape
+{
+    Rectangle,
+    Ellipse,
+    Brush,
+}
+
+/// <summary>
+/// Blur, pixelate or solid redaction of an area: a rectangle, an ellipse inside <see cref="Bounds"/>, or a brush
+/// stroke (<see cref="Stroke"/>, <see cref="BrushSize"/> wide). On export the original pixels under it are replaced.
+/// </summary>
 public sealed record ObscureAnnotation(RectD Bounds, ObscureMode Mode, int Strength, ArgbColor FillColor) : Annotation
 {
-    public override ObscureAnnotation Offset(double dx, double dy) => this with { Bounds = Bounds.Offset(dx, dy) };
+    public const double MinBrushSize = 6;
+    public const double MaxBrushSize = 160;
+
+    public ObscureShape Shape { get; init; } = ObscureShape.Rectangle;
+
+    /// <summary>The brush stroke's points (only for <see cref="ObscureShape.Brush"/>).</summary>
+    public IReadOnlyList<PointD> Stroke { get; init; } = [];
+
+    /// <summary>The brush's width (only for <see cref="ObscureShape.Brush"/>).</summary>
+    public double BrushSize { get; init; } = 28;
+
+    /// <summary>A brush stroke through the points, as wide as the brush; its bounds wrap the whole stroke.</summary>
+    public static ObscureAnnotation Brushed(IReadOnlyList<PointD> stroke, double brushSize, ObscureMode mode, int strength, ArgbColor fill)
+    {
+        ArgumentNullException.ThrowIfNull(stroke);
+        if (stroke.Count == 0)
+        {
+            throw new ArgumentException("A brush stroke needs at least one point.", nameof(stroke));
+        }
+
+        double size = Math.Clamp(brushSize, MinBrushSize, MaxBrushSize);
+        double r = size / 2;
+        double left = stroke.Min(p => p.X) - r, top = stroke.Min(p => p.Y) - r;
+        double right = stroke.Max(p => p.X) + r, bottom = stroke.Max(p => p.Y) + r;
+        return new ObscureAnnotation(new RectD(left, top, right - left, bottom - top), mode, strength, fill)
+        {
+            Shape = ObscureShape.Brush,
+            Stroke = stroke.ToArray(),
+            BrushSize = size,
+        };
+    }
+
+    public override ObscureAnnotation Offset(double dx, double dy) =>
+        this with { Bounds = Bounds.Offset(dx, dy), Stroke = Stroke.Count == 0 ? Stroke : Stroke.Select(p => p.Offset(dx, dy)).ToArray() };
+
+    /// <summary>Resized to new bounds; a brush stroke is stretched with them.</summary>
+    public ObscureAnnotation WithBounds(RectD bounds)
+    {
+        if (Shape != ObscureShape.Brush || Stroke.Count == 0)
+        {
+            return this with { Bounds = bounds };
+        }
+
+        double r = BrushSize / 2;
+        var from = new RectD(Bounds.X + r, Bounds.Y + r, Math.Max(0, Bounds.Width - BrushSize), Math.Max(0, Bounds.Height - BrushSize));
+        var to = new RectD(bounds.X + r, bounds.Y + r, Math.Max(0, bounds.Width - BrushSize), Math.Max(0, bounds.Height - BrushSize));
+        var stroke = Stroke.Select(p => new PointD(
+            to.X + (from.Width > 0 ? (p.X - from.X) / from.Width * to.Width : to.Width / 2),
+            to.Y + (from.Height > 0 ? (p.Y - from.Y) / from.Height * to.Height : to.Height / 2))).ToArray();
+        return this with { Bounds = bounds, Stroke = stroke };
+    }
+
+    /// <summary>Whether the mark covers the point (a pixel's centre, in image units).</summary>
+    public bool Covers(double x, double y)
+    {
+        switch (Shape)
+        {
+            case ObscureShape.Ellipse:
+                double rx = Bounds.Width / 2, ry = Bounds.Height / 2;
+                if (rx <= 0 || ry <= 0)
+                {
+                    return false;
+                }
+
+                double nx = (x - (Bounds.X + rx)) / rx, ny = (y - (Bounds.Y + ry)) / ry;
+                return (nx * nx) + (ny * ny) <= 1;
+            case ObscureShape.Brush:
+                double limit = BrushSize / 2 * (BrushSize / 2);
+                for (int i = 0; i < Stroke.Count; i++)
+                {
+                    var a = Stroke[i];
+                    var b = i + 1 < Stroke.Count ? Stroke[i + 1] : a;
+                    if (DistanceSquared(x, y, a, b) <= limit)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            default:
+                return x >= Bounds.X && x < Bounds.Right && y >= Bounds.Y && y < Bounds.Bottom;
+        }
+    }
+
+    /// <summary>The squared distance from a point to the segment a–b.</summary>
+    internal static double DistanceSquared(double x, double y, PointD a, PointD b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double length = (dx * dx) + (dy * dy);
+        double t = length <= 0 ? 0 : Math.Clamp((((x - a.X) * dx) + ((y - a.Y) * dy)) / length, 0, 1);
+        double px = a.X + (t * dx) - x, py = a.Y + (t * dy) - y;
+        return (px * px) + (py * py);
+    }
 }

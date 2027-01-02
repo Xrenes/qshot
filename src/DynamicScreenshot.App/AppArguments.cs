@@ -9,11 +9,11 @@ namespace DynamicScreenshot.App;
 /// <c>--fixture &lt;file&gt;</c> / <c>--fixture-horizontal &lt;file&gt;</c> show the scrolling test page (used by the
 /// UI tests as "another app"), <c>--release-printscreen</c> gives Print Screen back to Windows and exits (uninstalling).
 /// </summary>
-internal sealed record AppArguments(bool Capture, bool Settings, bool Tray, bool SelfTest, bool IncludeBrowser, bool UiTests, string? ReportFolder, string? FixtureFile, bool FixtureHorizontal = false, string? Only = null, bool ReleasePrintScreen = false, bool WebsitePictures = false)
+internal sealed record AppArguments(bool Capture, bool Settings, bool Tray, bool SelfTest, bool IncludeBrowser, bool UiTests, string? ReportFolder, string? FixtureFile, bool FixtureHorizontal = false, string? Only = null, bool ReleasePrintScreen = false, bool WebsitePictures = false, bool WebsiteVideo = false)
 {
     public static AppArguments Parse(IReadOnlyList<string> args)
     {
-        bool capture = false, settings = false, tray = false, selfTest = false, browser = false, ui = false, horizontal = false, release = false, pictures = false;
+        bool capture = false, settings = false, tray = false, selfTest = false, browser = false, ui = false, horizontal = false, release = false, pictures = false, video = false;
         string? report = null, fixture = null, only = null;
         for (int i = 0; i < args.Count; i++)
         {
@@ -43,6 +43,9 @@ internal sealed record AppArguments(bool Capture, bool Settings, bool Tray, bool
                 case "--pictures":
                     pictures = true;
                     break;
+                case "--video":
+                    video = true;
+                    break;
                 case "--report" when i + 1 < args.Count:
                     report = args[++i];
                     break;
@@ -59,6 +62,6 @@ internal sealed record AppArguments(bool Capture, bool Settings, bool Tray, bool
             }
         }
 
-        return new AppArguments(capture, settings, tray, selfTest, browser, ui, report, fixture, horizontal, only, release, pictures);
+        return new AppArguments(capture, settings, tray, selfTest, browser, ui, report, fixture, horizontal, only, release, pictures, video);
     }
 }

@@ -63,33 +63,33 @@ public sealed class OverlayLogoLayoutTests
     }
 
     [Fact]
-    public void AtTheRightScreenEdge_TheLogosSitBeforeTheActionBar_UnderTheArea()
+    public void AtTheRightScreenEdge_TheToolsMoveLeft_AndTheLogosStayOutsideTheArea()
     {
-        var area = new RectD(1100, 200, 428, 400); // the tools go inside the area
+        var area = new RectD(1100, 200, 428, 400);
 
         var (logos, bars) = Selected(area);
 
-        Assert.Equal(bars.Actions.X - Gap, logos.Right, 0.5);
-        AssertLevelWith(logos, bars.Actions);
+        Assert.True(bars.Tools.Right <= area.X, $"the tools {bars.Tools} should stand left of {area}");
+        AssertClear(logos, bars.Tools, bars.Actions, bars.Directions);
         Assert.False(logos.IntersectsWith(area));
     }
 
     [Fact]
-    public void AtTheBottomScreenEdge_TheLogosStandBesideTheToolBarsFoot()
+    public void AtTheBottomScreenEdge_TheActionsMoveAbove_AndTheLogosStayOutsideTheArea()
     {
-        var area = new RectD(400, 500, 600, 356); // the actions go inside the area
+        var area = new RectD(400, 500, 600, 356);
 
         var (logos, bars) = Selected(area);
 
-        Assert.Equal(bars.Tools.Right + Gap, logos.X, 0.5);
-        Assert.Equal(bars.Tools.Bottom, logos.Bottom, 0.5);
+        Assert.True(bars.Actions.Bottom <= area.Y, $"the actions {bars.Actions} should lie above {area}");
+        AssertClear(logos, bars.Tools, bars.Actions, bars.Directions);
         Assert.False(logos.IntersectsWith(area));
     }
 
     [Fact]
-    public void InTheBottomRightCorner_TheLogosGoInside_BeforeTheActionBar()
+    public void WithNoRoomOnAnySide_TheLogosGoInside_BeforeTheActionBar()
     {
-        var area = new RectD(900, 400, 628, 456); // both bars go inside the area, stacked
+        var area = new RectD(40, 40, 1456, 784); // no side has room, so both bars go inside the area
 
         var (logos, bars) = Selected(area);
 

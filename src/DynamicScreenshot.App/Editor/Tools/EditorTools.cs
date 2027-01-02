@@ -304,10 +304,12 @@ internal sealed class StepTool(IEditorContext context) : IEditorTool
     }
 }
 
-/// <summary>Drag a box to blur, pixelate or redact it.</summary>
+/// <summary>Drag a box or a circle (Shift: square or true circle), or brush over, to blur, pixelate or redact.</summary>
 internal sealed class ObscureTool(IEditorContext context, bool redact) : IEditorTool
 {
+    private const double MinSpacing = 1.5;
     private PointD? _start;
+    private List<PointD>? _stroke;
     private ObscureAnnotation? _current;
     private Guid _id;
 
@@ -320,6 +322,19 @@ internal sealed class ObscureTool(IEditorContext context, bool redact) : IEditor
         _start = point;
         _current = null;
         _id = Guid.NewGuid();
+        _stroke = context.Options.ObscureShape == ObscureShape.Brush ? [point] : null;
+        if (_stroke is not null)
+        {
+            Show(); // a click alone already brushes a dot
+        }
+    }
+
+    private void Show()
+    {
+        var options = context.Options;
+        var mode = redact ? ObscureMode.Redact : options.BlurMode;
+        _current = ObscureAnnotation.Brushed(_stroke!, options.ObscureBrushSize, mode, options.BlurStrength, options.RedactColor) with { Id = _id };
+        context.ShowPreview(_current);
     }
 
     public void OnPointerMove(PointD point, MouseEventArgs e)
@@ -329,19 +344,42 @@ internal sealed class ObscureTool(IEditorContext context, bool redact) : IEditor
             return;
         }
 
+        if (_stroke is not null)
+        {
+            if (_stroke[^1].DistanceTo(point) >= MinSpacing)
+            {
+                _stroke.Add(point);
+                Show();
+            }
+
+            return;
+        }
+
         var options = context.Options;
         var mode = redact ? ObscureMode.Redact : options.BlurMode;
-        _current = new ObscureAnnotation(RectD.FromPoints(start, point), mode, options.BlurStrength, options.RedactColor) { Id = _id };
+        bool circle = options.ObscureShape == ObscureShape.Ellipse;
+        var corner = ToolMath.ShiftDown ? ToolMath.Square(start, point) : point; // Shift: a square or a true circle
+        _current = new ObscureAnnotation(RectD.FromPoints(start, corner), mode, options.BlurStrength, options.RedactColor)
+        {
+            Id = _id,
+            Shape = circle ? ObscureShape.Ellipse : ObscureShape.Rectangle,
+        };
         context.ShowPreview(_current);
     }
 
     public void OnPointerUp(PointD point, MouseButtonEventArgs e)
     {
         var area = _current;
+        bool brushed = _stroke is not null;
         _start = null;
+        _stroke = null;
         _current = null;
         context.ShowPreview(null);
-        if (area is not null && area.Bounds.Width >= ToolMath.MinDragSize && area.Bounds.Height >= ToolMath.MinDragSize)
+        if (brushed && area is not null)
+        {
+            context.Commit(context.Document.Add(area));
+        }
+        else if (area is not null && area.Bounds.Width >= ToolMath.MinDragSize && area.Bounds.Height >= ToolMath.MinDragSize)
         {
             context.Commit(context.Document.Add(area));
         }

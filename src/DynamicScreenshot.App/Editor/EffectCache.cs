@@ -24,7 +24,7 @@ internal sealed class EffectCache
             return null;
         }
 
-        var bitmap = BitmapInterop.ToBitmapSource(patch, opaque: true);
+        var bitmap = BitmapInterop.ToBitmapSource(patch, opaque: !ObscureRenderer.IsShaped(annotation)); // a circle or brush patch is see-through around its shape
         _entries[annotation.Id] = new Entry(annotation, image, bitmap);
         return bitmap;
     }

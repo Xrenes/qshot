@@ -90,7 +90,7 @@ internal partial class CaptureOverlayWindow
         bool shared = _sharedArea is { IsEmpty: false } && _selectedElsewhere;
         SelectionFrame.Visibility = Show(hasSelection || fullScreen || shared);
         SelectionHalo.Visibility = Show(hasSelection);
-        SizeLabel.Visibility = Show(hasSelection && _mode is OverlayMode.Drawing or OverlayMode.Moving or OverlayMode.Resizing);
+        SizeLabel.Visibility = Show(hasSelection); // the area's size shows from the first drag until the capture ends
         HandleLayer.Visibility = Show(adjusting && !suspended); // the area can't be moved or resized mid-capture
         ToolPanel.Visibility = Show(bars || liveTools);
         ActionPanel.Visibility = Show(bars); // stopped mid-capture, save and copy take the whole long screenshot
@@ -161,6 +161,10 @@ internal partial class CaptureOverlayWindow
         }
 
         LayoutLogos(onThisDisplay, bounds);
+        if (live)
+        {
+            KeepSizeLabelClearOfHud(area, bounds);
+        }
 
         if (live)
         {
@@ -266,6 +270,32 @@ internal partial class CaptureOverlayWindow
     }
 
     /// <summary>
+    /// While scrolling, the capture bar also sits above the area: the size moves left of it, or, with no room there,
+    /// inside the area's top-left corner (kept visible over the live page).
+    /// </summary>
+    private void KeepSizeLabelClearOfHud(Rect area, Rect bounds)
+    {
+        var size = SizeLabel.DesiredSize;
+        var label = new Rect(Canvas.GetLeft(SizeLabel), Canvas.GetTop(SizeLabel), size.Width, size.Height);
+        if (!_hudRect.IsEmpty && label.IntersectsWith(_hudRect))
+        {
+            double left = _hudRect.X - BarGap - size.Width;
+            label = left >= 4
+                ? new Rect(left, _hudRect.Y + ((_hudRect.Height - size.Height) / 2), size.Width, size.Height)
+                : new Rect(Math.Max(4, area.X + 8), Math.Max(4, area.Y + 8), size.Width, size.Height);
+            if (label.IntersectsWith(_hudRect))
+            {
+                label.Y = _hudRect.Bottom + BarGap; // a tiny area at the screen's left edge: under the capture bar
+            }
+
+            label.Y = Math.Min(label.Y, Math.Max(4, bounds.Height - size.Height - 4));
+            PlaceAt(SizeLabel, label.X, label.Y);
+        }
+
+        KeepInsideChrome(label, area);
+    }
+
+    /// <summary>
     /// The direction keys with the tool bar under them, beside the area, and the action bar under the area, as
     /// Lightshot places its bars. The pair is placed as one block, sized as when all of it shows, so nothing moves when
     /// the tool bar steps aside during a scrolling capture.
@@ -317,28 +347,53 @@ internal partial class CaptureOverlayWindow
     {
         OutputCard.Measure(Unbounded);
         var size = OutputCard.DesiredSize;
-        double maxX = Math.Max(EdgeMargin, bounds.Width - size.Width - EdgeMargin);
-        double maxY = Math.Max(EdgeMargin, bounds.Height - size.Height - EdgeMargin);
-        double x = Math.Clamp(actions.Right - size.Width, EdgeMargin, maxX);
-        double y;
-        if (actions.Y - BarGap - size.Height >= EdgeMargin)
+        var spots = new[]
         {
-            y = actions.Y - BarGap - size.Height;
-        }
-        else if (actions.Bottom + BarGap + size.Height <= bounds.Height - EdgeMargin)
+            new Point(actions.Right - size.Width, actions.Y - BarGap - size.Height), // above the bar
+            new Point(actions.Right - size.Width, actions.Bottom + BarGap), // below it
+            new Point(actions.X - BarGap - size.Width, actions.Bottom - size.Height), // beside it, left
+            new Point(actions.Right + BarGap, actions.Bottom - size.Height), // beside it, right
+        };
+        var spot = FreeSpot(spots, size, bounds) ?? ClampToScreen(spots[0], size, bounds);
+        PlaceAt(OutputCard, spot.X, spot.Y);
+    }
+
+    /// <summary>
+    /// The first spot that stays on screen and covers neither the area nor a bar; failing that, the first that
+    /// covers no bar (over the area only when no side has room); null when even that fails.
+    /// </summary>
+    private Point? FreeSpot(IReadOnlyList<Point> spots, Size size, Rect bounds)
+    {
+        var area = ToDip(VisibleSelection);
+        var bars = new List<Rect>();
+        foreach (var (panel, rect) in new[] { (ToolPanel, _toolBarRect), (ActionPanel, _actionBarRect), (DirectionPanel, _directionBarRect) })
         {
-            y = actions.Bottom + BarGap;
-        }
-        else
-        {
-            y = Math.Clamp(actions.Bottom - size.Height, EdgeMargin, maxY);
-            x = actions.X - BarGap - size.Width >= EdgeMargin
-                ? actions.X - BarGap - size.Width
-                : Math.Min(actions.Right + BarGap, maxX);
+            if (panel.Visibility == Visibility.Visible)
+            {
+                bars.Add(rect);
+            }
         }
 
-        PlaceAt(OutputCard, x, y);
+        foreach (bool mayCoverArea in new[] { false, true })
+        {
+            foreach (var spot in spots)
+            {
+                var placed = ClampToScreen(spot, size, bounds);
+                var rect = new Rect(placed, size);
+                rect.Inflate(-0.5, -0.5); // touching is not covering
+                if (!bars.Any(b => b.IntersectsWith(rect)) && (mayCoverArea || !area.IntersectsWith(rect)))
+                {
+                    return placed;
+                }
+            }
+        }
+
+        return null;
     }
+
+    private static Point ClampToScreen(Point spot, Size size, Rect bounds) => new(
+        Math.Clamp(spot.X, EdgeMargin, Math.Max(EdgeMargin, bounds.Width - size.Width - EdgeMargin)),
+        Math.Clamp(spot.Y, EdgeMargin, Math.Max(EdgeMargin, bounds.Height - size.Height - EdgeMargin)));
 
     /// <summary>
     /// The makers' logos (QRARG, then DAZDREAM) go in the corner the two bars leave empty: centred under the tool bar,
@@ -445,12 +500,25 @@ internal partial class CaptureOverlayWindow
         double anchorTop = _optionsAnchor is { } anchor && anchor.IsVisible
             ? toolBar.Y + anchor.TranslatePoint(new Point(0, 0), ToolPanel).Y
             : toolBar.Y;
-        double x = toolBar.Right + BarGap + size.Width <= bounds.Width - EdgeMargin
-            ? toolBar.Right + BarGap
-            : toolBar.X - BarGap - size.Width;
-        x = Math.Clamp(x, EdgeMargin, Math.Max(EdgeMargin, bounds.Width - size.Width - EdgeMargin));
-        double y = Math.Clamp(anchorTop, EdgeMargin, Math.Max(EdgeMargin, bounds.Height - size.Height - EdgeMargin));
-        PlaceAt(OptionsCard, x, y);
+        var area = ToDip(VisibleSelection);
+        var spots = new List<Point>();
+        foreach (double x in new[] { toolBar.Right + BarGap, toolBar.X - BarGap - size.Width })
+        {
+            spots.Add(new Point(x, anchorTop)); // beside the tool bar, level with the button
+            spots.Add(new Point(x, area.Y - BarGap - size.Height)); // beside it, slid up clear of the area
+            spots.Add(new Point(x, area.Bottom + BarGap)); // beside it, slid down clear of the area
+        }
+
+        spots.Add(new Point(toolBar.Right - size.Width, toolBar.Bottom + BarGap)); // under it
+        spots.Add(new Point(toolBar.Right - size.Width, toolBar.Y - BarGap - size.Height)); // above it
+        for (int step = 1; step <= 24; step++)
+        {
+            // Nothing outside: further up or down beside the tool bar, wherever no bar is.
+            spots.Add(new Point(toolBar.X - BarGap - size.Width, anchorTop - (step * 30)));
+            spots.Add(new Point(toolBar.X - BarGap - size.Width, anchorTop + (step * 30)));
+        }
+        var spot = FreeSpot(spots, size, bounds) ?? ClampToScreen(spots[0], size, bounds);
+        PlaceAt(OptionsCard, spot.X, spot.Y);
     }
 
     /// <summary>
@@ -464,9 +532,15 @@ internal partial class CaptureOverlayWindow
         double x = Math.Clamp(area.X + (area.Width / 2) - (size.Width / 2), EdgeMargin, Math.Max(EdgeMargin, bounds.Width - size.Width - EdgeMargin));
         double above = area.Y - HudGap - size.Height;
         Rect rect;
-        if (above >= EdgeMargin)
+        double below = area.Bottom + HudGap;
+        bool clearAbove = !new Rect(x, above, size.Width, size.Height).IntersectsWith(_directionBarRect);
+        if (above >= EdgeMargin && clearAbove)
         {
             rect = new Rect(x, above, size.Width, size.Height);
+        }
+        else if (below + size.Height <= bounds.Height - EdgeMargin && !new Rect(x, below, size.Width, size.Height).IntersectsWith(_directionBarRect))
+        {
+            rect = new Rect(x, below, size.Width, size.Height); // the bar column took the top: under the area
         }
         else
         {
@@ -486,14 +560,15 @@ internal partial class CaptureOverlayWindow
     {
         double height = Math.Min(Math.Max(area.Height, 240), Math.Min(560, bounds.Height - (2 * EdgeMargin)));
         double top = Math.Clamp(area.Y, EdgeMargin, Math.Max(EdgeMargin, bounds.Height - height - EdgeMargin));
-        double leftRoom = area.X - PreviewGap - EdgeMargin;
-        double rightStart = Math.Max(area.Right, Math.Max(_directionBarRect.Right, _toolBarRect.Right)) + PreviewGap;
+        double leftStart = Math.Min(area.X, _directionBarRect.X); // the bar column may stand on the left
+        double leftRoom = leftStart - PreviewGap - EdgeMargin;
+        double rightStart = (_directionBarRect.X >= area.Right ? Math.Max(area.Right, Math.Max(_directionBarRect.Right, _toolBarRect.Right)) : area.Right) + PreviewGap;
         double rightRoom = bounds.Width - EdgeMargin - rightStart;
         Rect rect;
         if (leftRoom >= MinPreviewWidth)
         {
             double width = Math.Min(PreviewWidth, leftRoom);
-            rect = new Rect(area.X - PreviewGap - width, top, width, height);
+            rect = new Rect(leftStart - PreviewGap - width, top, width, height);
         }
         else if (rightRoom >= MinPreviewWidth)
         {

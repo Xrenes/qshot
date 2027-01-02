@@ -29,23 +29,111 @@ public sealed class OverlayToolbarLayoutTests
     }
 
     [Fact]
-    public void AtTheRightScreenEdge_ToolsStayRight_InsideTheArea()
+    public void AtTheRightScreenEdge_ToolsMoveToTheLeft_OutsideTheArea()
     {
         var area = new RectD(1300, 200, 610, 500);
 
         var placement = Place(area);
 
-        Assert.Equal(area.Right - Gap, placement.Tools.Right); // never to the left: that side is the preview's
+        Assert.Equal(area.X - Gap, placement.Tools.Right);
+        Assert.False(placement.Tools.IntersectsWith(area));
     }
 
     [Fact]
-    public void AtTheBottomScreenEdge_ActionsStayAtTheBottom_InsideTheArea()
+    public void AtTheBottomScreenEdge_ActionsMoveAboveTheArea()
     {
         var area = new RectD(400, 500, 600, 575);
 
         var placement = Place(area);
 
-        Assert.Equal(area.Bottom - Gap, placement.Actions.Bottom);
+        Assert.Equal(area.Y - Gap, placement.Actions.Bottom);
+        Assert.False(placement.Actions.IntersectsWith(area));
+    }
+
+    [Fact]
+    public void WithNoRoomOnAnySide_BothBarsGoInside()
+    {
+        var area = new RectD(40, 40, 1840, 1000); // too little room everywhere for either bar
+
+        var placement = Place(area);
+
+        Assert.True(placement.Tools.IntersectsWith(area) && placement.Actions.IntersectsWith(area));
+        Assert.False(placement.Tools.IntersectsWith(placement.Actions));
+    }
+
+    /// <summary>
+    /// The stress test: areas of many sizes all over the screen. A bar may only cover the area when no side of it
+    /// had room for that bar; the bars always stay on screen and never cover each other.
+    /// </summary>
+    [Fact]
+    public void StressTest_BarsCoverTheAreaOnlyWhenNoSideHasRoom()
+    {
+        var sizes = new (double W, double H)[] { (8, 8), (60, 40), (200, 150), (420, 300), (700, 500), (1100, 700), (1500, 900), (1900, 1060), (1920, 200), (120, 1080) };
+        int checkedAreas = 0;
+        foreach (var (w, h) in sizes)
+        {
+            for (double x = 0; x + w <= Screen.Right; x += 37)
+            {
+                for (double y = 0; y + h <= Screen.Bottom; y += 29)
+                {
+                    var area = new RectD(x, y, w, h);
+                    var placement = Place(area);
+                    checkedAreas++;
+                    AssertOnScreen(placement.Tools);
+                    AssertOnScreen(placement.Actions);
+                    Assert.False(placement.Tools.IntersectsWith(placement.Actions), $"{area}: the bars cover each other");
+                    if (placement.Actions.IntersectsWith(area))
+                    {
+                        Assert.False(HasRoom(area, Actions), $"{area}: the action bar covers the area though a side had room");
+                    }
+
+                    if (placement.Tools.IntersectsWith(area))
+                    {
+                        // The tools may also have been kept off a side by the action bar standing there.
+                        Assert.False(FreeToolSpot(area, placement.Actions), $"{area}: the tool bar covers the area though a side had room");
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedAreas > 5000, $"only {checkedAreas} areas");
+    }
+
+    private static bool HasRoom(RectD area, BarSize bar)
+    {
+        double usableW = Screen.Width - (2 * Margin);
+        double usableH = Screen.Height - (2 * Margin);
+        bool wide = bar.Width <= usableW;
+        bool tall = bar.Height <= usableH;
+        return (tall && area.X - Gap - bar.Width >= Screen.X + Margin) // left
+            || (tall && area.Right + Gap + bar.Width <= Screen.Right - Margin) // right
+            || (wide && area.Y - Gap - bar.Height >= Screen.Y + Margin) // above
+            || (wide && area.Bottom + Gap + bar.Height <= Screen.Bottom - Margin); // below
+    }
+
+    /// <summary>Whether a side has room for the tool bar that the action bar doesn't already take.</summary>
+    private static bool FreeToolSpot(RectD area, RectD actions)
+    {
+        var spots = new[]
+        {
+            new RectD(area.Right + Gap, area.Bottom - Tools.Height, Tools.Width, Tools.Height),
+            new RectD(area.X - Gap - Tools.Width, area.Bottom - Tools.Height, Tools.Width, Tools.Height),
+            new RectD(area.Right - Tools.Width, area.Bottom + Gap, Tools.Width, Tools.Height),
+            new RectD(area.Right - Tools.Width, area.Y - Gap - Tools.Height, Tools.Width, Tools.Height),
+        };
+        foreach (var spot in spots)
+        {
+            // Along the side the spot may slide to stay on screen; across it, the room must really be there.
+            double x = Math.Clamp(spot.X, Screen.X + Margin, Screen.Right - Margin - spot.Width);
+            double y = Math.Clamp(spot.Y, Screen.Y + Margin, Screen.Bottom - Margin - spot.Height);
+            var moved = spot with { X = x, Y = y };
+            if (!moved.IntersectsWith(area) && !moved.IntersectsWith(actions))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [Fact]

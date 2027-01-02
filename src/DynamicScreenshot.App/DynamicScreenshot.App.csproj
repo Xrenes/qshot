@@ -16,7 +16,7 @@
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Product>QShot</Product>
     <AssemblyTitle>QShot</AssemblyTitle>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -31,6 +31,9 @@
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
     <Resource Include="Assets\LogoWhite.png" />
+    <Resource Include="Assets\Welcome\hero-page.png" />
+    <Resource Include="Assets\Welcome\hero-overlay.png" />
+    <Resource Include="Assets\Welcome\hero-marks.png" />
     <Resource Include="Assets\DazdreamLogo.png" />
     <Resource Include="Assets\QrargLogo.png" />
     <Resource Include="Assets\TrayWhite.ico" />

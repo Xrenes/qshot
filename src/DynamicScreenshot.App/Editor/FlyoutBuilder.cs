@@ -79,10 +79,14 @@ internal sealed class FlyoutBuilder(Func<ToolOptions> read, Action<ToolOptions> 
             "Blur",
             Segments([("Blur", ObscureMode.Blur), ("Pixelate", ObscureMode.Pixelate)], o => o.BlurMode, (o, v) => o with { BlurMode = v }),
             Slider("Strength", ToolSizes.Blur, o => o.BlurStrength, (o, v) => o with { BlurStrength = (int)Math.Round(v) }),
+            Segments([("Rectangle", ObscureShape.Rectangle), ("Circle", ObscureShape.Ellipse), ("Brush", ObscureShape.Brush)], o => o.ObscureShape, (o, v) => o with { ObscureShape = v }),
+            Slider("Brush size", ObscureAnnotation.MinBrushSize, ObscureAnnotation.MaxBrushSize, o => o.ObscureBrushSize, (o, v) => o with { ObscureBrushSize = Math.Round(v) }),
             Note("Blur and pixelation can sometimes be undone. Use Redact for passwords and personal data.")),
         EditorTool.Redact => Panel(
             "Redact",
             Colors(Palette.Redaction, o => o.RedactColor, (o, c) => o with { RedactColor = c }),
+            Segments([("Rectangle", ObscureShape.Rectangle), ("Circle", ObscureShape.Ellipse), ("Brush", ObscureShape.Brush)], o => o.ObscureShape, (o, v) => o with { ObscureShape = v }),
+            Slider("Brush size", ObscureAnnotation.MinBrushSize, ObscureAnnotation.MaxBrushSize, o => o.ObscureBrushSize, (o, v) => o with { ObscureBrushSize = Math.Round(v) }),
             Note("Covers the area with a solid color. The original pixels are removed from saved files.")),
         _ => null,
     };
