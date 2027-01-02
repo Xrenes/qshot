@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Windows;
+using System.Windows.Media;
 using DynamicScreenshot.Core.Editing;
 
 namespace DynamicScreenshot.App.Editor;
@@ -26,6 +27,30 @@ internal static class AnnotationGeometry
     /// <summary>How far from a spotlight's edge (in image pixels, before tolerance) a click still picks it.</summary>
     private const double SpotlightEdge = 8;
 
+    /// <summary>The outline of a blur, pixelation or redaction: its rectangle, its ellipse or its brush stroke.</summary>
+    public static Geometry ObscureOutline(ObscureAnnotation obscure)
+    {
+        ArgumentNullException.ThrowIfNull(obscure);
+        var rect = ToRect(obscure.Bounds);
+        switch (obscure.Shape)
+        {
+            case ObscureShape.Ellipse:
+                return new EllipseGeometry(rect);
+            case ObscureShape.Brush when obscure.Stroke.Count > 0:
+                var path = new StreamGeometry();
+                using (var context = path.Open())
+                {
+                    context.BeginFigure(ToPoint(obscure.Stroke[0]), false, false);
+                    context.PolyLineTo(obscure.Stroke.Skip(1).DefaultIfEmpty(obscure.Stroke[0]).Select(ToPoint).ToList(), true, true);
+                }
+
+                var pen = new Pen(Brushes.Black, obscure.BrushSize) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                return path.GetWidenedPathGeometry(pen);
+            default:
+                return new RectangleGeometry(rect);
+        }
+    }
+
     public static Rect Bounds(Annotation annotation) => annotation switch
     {
         StrokeAnnotation stroke => Inflate(PointBounds(stroke.Points), (stroke.Thickness / 2) + 1),
@@ -48,6 +73,8 @@ internal static class AnnotationGeometry
         ShapeAnnotation shape => shape.Filled ? Inflate(ToRect(shape.Bounds), tolerance).Contains(point) : NearOutline(shape.Bounds, shape.Kind, shape.Thickness, point, tolerance),
         // A spotlight is picked by its edge, so whatever is shown inside it stays clickable.
         SpotlightAnnotation spotlight => NearOutline(spotlight.Bounds, spotlight.Shape, SpotlightEdge, point, tolerance),
+        ObscureAnnotation { Shape: ObscureShape.Brush } brushed => DistanceToPolyline(brushed.Stroke.ToImmutableArray(), point) <= (brushed.BrushSize / 2) + tolerance,
+        ObscureAnnotation { Shape: ObscureShape.Ellipse } circle => (circle with { Bounds = circle.Bounds.Inflate(tolerance) }).Covers(point.X, point.Y),
         _ => Inflate(Bounds(annotation), tolerance).Contains(point),
     };
 
@@ -110,7 +137,7 @@ internal static class AnnotationGeometry
         HandleKind.Start when original is LineAnnotation line => line with { Start = line.Start.Offset(dx, dy) },
         HandleKind.End when original is LineAnnotation line => line with { End = line.End.Offset(dx, dy) },
         _ when original is ShapeAnnotation shape => shape with { Bounds = Resize(shape.Bounds, handle, dx, dy) },
-        _ when original is ObscureAnnotation obscure => obscure with { Bounds = Resize(obscure.Bounds, handle, dx, dy) },
+        _ when original is ObscureAnnotation obscure => obscure.WithBounds(Resize(obscure.Bounds, handle, dx, dy)),
         _ when original is SpotlightAnnotation spotlight => spotlight with { Bounds = Resize(spotlight.Bounds, handle, dx, dy) },
         _ => original,
     };

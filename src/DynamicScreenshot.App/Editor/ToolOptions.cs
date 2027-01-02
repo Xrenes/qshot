@@ -169,6 +169,11 @@ internal sealed record ToolOptions
 
     public ArgbColor RedactColor { get; init; } = Palette.Black;
 
+    /// <summary>The shape blur, pixelate and redact draw: a rectangle, a circle or a brush stroke.</summary>
+    public ObscureShape ObscureShape { get; init; } = ObscureShape.Rectangle;
+
+    public double ObscureBrushSize { get; init; } = 28;
+
     /// <summary>Options for a new editor: the defaults chosen in Settings.</summary>
     public static ToolOptions FromSettings(AppSettings settings)
     {

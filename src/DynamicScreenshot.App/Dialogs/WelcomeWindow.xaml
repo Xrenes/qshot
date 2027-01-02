@@ -1,0 +1,255 @@
+<Window x:Class="DynamicScreenshot.App.Dialogs.WelcomeWindow"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Welcome to QShot"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight" WindowStartupLocation="CenterScreen" Topmost="True"
+        FontFamily="{StaticResource UiFont}" FontSize="13" Foreground="White">
+    <!-- The website's look: black, white and QShot red, square buttons, keys drawn as key caps. -->
+    <Window.Resources>
+        <SolidColorBrush x:Key="W.Black" Color="#000000"/>
+        <SolidColorBrush x:Key="W.Panel" Color="#0E0F12"/>
+        <SolidColorBrush x:Key="W.Bar" Color="#1F2128"/>
+        <SolidColorBrush x:Key="W.Line" Color="#1F2127"/>
+        <SolidColorBrush x:Key="W.Line2" Color="#2C2F37"/>
+        <SolidColorBrush x:Key="W.Text2" Color="#B4B9C4"/>
+        <SolidColorBrush x:Key="W.Muted" Color="#8A909C"/>
+        <SolidColorBrush x:Key="W.Red" Color="#B3242B"/>
+        <SolidColorBrush x:Key="W.RedHi" Color="#C9343B"/>
+        <SolidColorBrush x:Key="W.RedText" Color="#F2737A"/>
+        <SolidColorBrush x:Key="W.RedTint" Color="#1C0A0D"/>
+        <FontFamily x:Key="W.Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+
+        <Style x:Key="W.Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{StaticResource W.Muted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="18"/>
+        </Style>
+
+        <Style x:Key="W.Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource W.Panel}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource W.Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+        </Style>
+
+        <!-- Square buttons in the website's red: a shade lighter and a pixel higher under the mouse. -->
+        <Style x:Key="W.Pill" TargetType="Button">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Padding" Value="22,0"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{StaticResource W.Red}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <TranslateTransform/>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource W.RedHi}"/>
+                    <Setter Property="RenderTransform">
+                        <Setter.Value>
+                            <TranslateTransform Y="-1"/>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="RenderTransform">
+                        <Setter.Value>
+                            <TranslateTransform/>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- An outlined button that turns red under the mouse. -->
+        <Style x:Key="W.GhostPill" TargetType="Button" BasedOn="{StaticResource W.Pill}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{StaticResource W.Line2}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource W.RedText}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The shortcut, shown as key caps; click it to record other keys. -->
+        <Style x:Key="W.KeyBox" TargetType="Button">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="MinWidth" Value="132"/>
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="{StaticResource W.Black}" BorderBrush="{StaticResource W.Line2}"
+                                BorderThickness="1" CornerRadius="6" Padding="10,6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource W.RedText}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="recording">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource W.Red}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource W.RedTint}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="W.ChoiceFocus">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-3" CornerRadius="9" BorderBrush="{StaticResource W.RedText}" BorderThickness="1.5"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Yes or no, as two buttons: the one picked is outlined in red with a check. -->
+        <Style x:Key="W.Choice" TargetType="RadioButton">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource W.ChoiceFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Card" Background="{StaticResource W.Panel}" BorderBrush="{StaticResource W.Line2}"
+                                BorderThickness="1.5" CornerRadius="6" Padding="16,0,12,0" Height="50">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <Border x:Name="Tick" Grid.Column="1" Width="20" Height="20" CornerRadius="10" Margin="10,0,0,0"
+                                        VerticalAlignment="Center" Background="{StaticResource W.Red}" Visibility="Hidden">
+                                    <Path Data="{StaticResource Icon.Check}" Stroke="White" StrokeThickness="2.6" Stretch="Uniform" Margin="5"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="#99F2737A"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="{StaticResource W.RedTint}"/>
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource W.Red}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Card" Margin="24" Width="580" Background="{StaticResource W.Black}" BorderBrush="{StaticResource W.Line2}"
+            BorderThickness="1" CornerRadius="16" MouseLeftButtonDown="OnDrag">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Direction="270" Opacity="0.6" Color="Black"/>
+        </Border.Effect>
+        <Grid x:Name="Inner">
+            <StackPanel>
+                <!-- The 3D picture goes in first, under the fade into the black below it. -->
+                <Grid x:Name="HeroHost" Height="260">
+                    <Rectangle IsHitTestVisible="False">
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0.72"/>
+                                <GradientStop Color="#FF000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                </Grid>
+
+                <StackPanel Margin="28,2,28,26">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Image Source="/Assets/LogoWhite.png" Width="40" Height="40" VerticalAlignment="Center"/>
+                        <TextBlock Text="Welcome to QShot" FontFamily="{StaticResource W.Display}" FontSize="25" FontWeight="SemiBold"
+                                   Margin="12,0,0,2" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="Select, mark up and capture whole pages. Two quick choices and you're ready; both can be changed later in Settings."
+                               Foreground="{StaticResource W.Text2}" FontSize="13.5" LineHeight="20" TextWrapping="Wrap"
+                               TextAlignment="Center" MaxWidth="440" Margin="0,8,0,0"/>
+
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="Your screenshot shortcut" Margin="0,24,0,0"/>
+                    <Border Style="{StaticResource W.Card}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Capture shortcut" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="ShortcutHint" Style="{StaticResource W.Hint}" Margin="0,3,0,0"
+                                           Text="Press these keys anywhere to take a screenshot. Click the box to record your own."/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ShortcutBox" Style="{StaticResource W.KeyBox}" Click="OnRecord" ToolTip="Click, then press the keys you want">
+                                    <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal"/>
+                                </Button>
+                                <Button Style="{StaticResource W.GhostPill}" Content="Change" Padding="18,0" FontSize="13"
+                                        Margin="8,0,0,0" Click="OnRecord"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="Make QShot your screenshot app?" Margin="0,22,0,0"/>
+                    <TextBlock Style="{StaticResource W.Hint}" Margin="0,3,0,0"
+                               Text="The Print Screen key then opens QShot instead of the Windows Snipping Tool."/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <RadioButton x:Name="ChoiceQShot" Style="{StaticResource W.Choice}" GroupName="DefaultApp" IsChecked="True"
+                                     Content="Yes, use QShot"/>
+                        <RadioButton x:Name="ChoiceWindows" Grid.Column="2" Style="{StaticResource W.Choice}" GroupName="DefaultApp"
+                                     Content="No, keep the Snipping Tool"/>
+                    </Grid>
+
+                    <TextBlock x:Name="ErrorText" Foreground="{StaticResource W.RedText}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,26,0,0">
+                        <Button Style="{StaticResource W.GhostPill}" Content="Ask me later" Margin="0,0,10,0" Click="OnLater"/>
+                        <Button x:Name="StartButton" Style="{StaticResource W.Pill}" Content="Start using QShot" IsDefault="True" Click="OnStart"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

@@ -50,10 +50,11 @@ internal static class DecorationChecks
             problems.Add("inside the spotlight changed");
         }
 
-        // The badge fill between the symbol and the white rim keeps its full color: stickers sit above the dimming.
+        // The badge fill between the symbol and the white rim keeps its color (a touch lighter toward the top, never
+        // dimmed): stickers sit above the dimming.
         var first = StampCatalog.All[0];
         int badge = flat.GetPixel(50 + (int)(StickerSize / 2 * 0.8), 330);
-        if (!Near(badge, first.Color.ToPixel(), 3))
+        if (!Near(badge, first.Color.ToPixel(), 14))
         {
             problems.Add($"sticker fill is #{badge & 0xFFFFFF:X6}, expected #{first.Color.ToPixel() & 0xFFFFFF:X6}");
         }

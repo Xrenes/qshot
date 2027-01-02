@@ -8,41 +8,85 @@ public readonly record struct BarSize(double Width, double Height);
 public sealed record ToolbarPlacement(RectD Tools, RectD Actions);
 
 /// <summary>
-/// Places the capture overlay's bars: the tool bar always on the right of the area and the action bar always under
-/// it, right-aligned, so the two meet at the bottom-right corner (the live preview keeps the left side). When there is
-/// no room outside, a bar moves inside the area on its own side. The bars stay on screen and never cover each other.
+/// Places the capture overlay's bars so they meet at one corner of the area, as Lightshot does: the tool bar beside
+/// the area and the action bar along its top or bottom edge, both lined up with that corner. The bottom-right corner
+/// comes first, then bottom-left, top-right and top-left: the first corner where both bars fit outside the area wins,
+/// so they never cover what is being captured while there is room. Without such a corner, the one that keeps the most
+/// outside wins, and a bar that can't be outside goes inside along its edge. The bars stay on screen and apart.
 /// </summary>
 public static class OverlayToolbarLayout
 {
+    private static readonly (bool Right, bool Below)[] Corners = [(true, true), (false, true), (true, false), (false, false)];
+
     public static ToolbarPlacement Place(RectD area, BarSize tools, BarSize actions, RectD screen, double gap, double margin)
     {
-        var actionBar = PlaceActions(area, actions, screen, gap, margin);
-        var toolBar = PlaceTools(area, tools, screen, gap, margin, actionBar);
-        return new ToolbarPlacement(toolBar, actionBar);
+        ToolbarPlacement? best = null;
+        int bestOutside = -1;
+        foreach (bool nextToEachOther in new[] { false, true })
+        foreach (var (right, below) in Corners)
+        {
+            var toolBar = Clamp(new RectD(right ? area.Right + gap : area.X - gap - tools.Width, below ? area.Bottom - tools.Height : area.Y, tools.Width, tools.Height), screen, margin);
+            var actionBar = Clamp(new RectD(right ? area.Right - actions.Width : area.X, below ? area.Bottom + gap : area.Y - gap - actions.Height, actions.Width, actions.Height), screen, margin);
+            bool toolsOut = Fits(tools, screen, margin) && !toolBar.IntersectsWith(area);
+            bool actionsOut = Fits(actions, screen, margin) && !actionBar.IntersectsWith(area);
+            if (nextToEachOther && !actionsOut && toolsOut)
+            {
+                // No room above or below: the actions sit outside next to the tool bar, lined up with the same corner.
+                var next = Clamp(new RectD(right ? toolBar.Right + gap : toolBar.X - gap - actions.Width, below ? area.Bottom - actions.Height : area.Y, actions.Width, actions.Height), screen, margin);
+                if (Fits(actions, screen, margin) && !next.IntersectsWith(area) && !next.IntersectsWith(toolBar))
+                {
+                    actionBar = next;
+                    actionsOut = true;
+                }
+            }
+
+            if (!actionsOut)
+            {
+                actionBar = Clamp(new RectD(actionBar.X, below ? area.Bottom - gap - actions.Height : area.Y + gap, actions.Width, actions.Height), screen, margin);
+            }
+
+            if (nextToEachOther && !toolsOut && actionsOut)
+            {
+                // No room beside the area: the tools sit outside next to the action bar, past the same edge.
+                var next = Clamp(new RectD(right ? actionBar.X - gap - tools.Width : actionBar.Right + gap, below ? area.Bottom + gap : area.Y - gap - tools.Height, tools.Width, tools.Height), screen, margin);
+                if (Fits(tools, screen, margin) && !next.IntersectsWith(area) && !next.IntersectsWith(actionBar))
+                {
+                    toolBar = next;
+                    toolsOut = true;
+                }
+            }
+
+            if (!toolsOut)
+            {
+                toolBar = Clamp(toolBar with { X = right ? area.Right - gap - tools.Width : area.X + gap }, screen, margin);
+            }
+
+            toolBar = Separate(toolBar, actionBar, screen, gap, margin);
+            int outside = (toolsOut && !toolBar.IntersectsWith(area) ? 1 : 0) + (actionsOut ? 1 : 0);
+            if (outside == 2)
+            {
+                return new ToolbarPlacement(toolBar, actionBar);
+            }
+
+            if (outside > bestOutside)
+            {
+                best = new ToolbarPlacement(toolBar, actionBar);
+                bestOutside = outside;
+            }
+        }
+
+        return best!;
     }
 
-    private static RectD PlaceActions(RectD area, BarSize size, RectD screen, double gap, double margin)
+    /// <summary>When the tools land on the actions (both in the same corner), they stack on the far side, or the near one.</summary>
+    private static RectD Separate(RectD bar, RectD actions, RectD screen, double gap, double margin)
     {
-        // Always at the bottom: under the area, or inside along its bottom edge when there's no room under it.
-        double below = area.Bottom + gap;
-        double y = below + size.Height <= screen.Bottom - margin ? below : area.Bottom - gap - size.Height;
-        return Clamp(new RectD(area.Right - size.Width, y, size.Width, size.Height), screen, margin);
-    }
-
-    private static RectD PlaceTools(RectD area, BarSize size, RectD screen, double gap, double margin, RectD actions)
-    {
-        // Always on the right (the preview takes the left): beside the area, or inside along its right edge.
-        double right = area.Right + gap;
-        double x = right + size.Width <= screen.Right - margin ? right : area.Right - gap - size.Width;
-        var bar = Clamp(new RectD(x, area.Bottom - size.Height, size.Width, size.Height), screen, margin);
         if (!bar.IntersectsWith(actions))
         {
             return bar;
         }
 
-        // Both bars ended up in the same corner: stack the tools on the far side of the actions, or, when the screen
-        // edge leaves no room there (a small area near the top), on the near side.
-        double above = actions.Y - gap - size.Height;
+        double above = actions.Y - gap - bar.Height;
         double below = actions.Bottom + gap;
         bool aboveFirst = actions.Center.Y >= bar.Center.Y;
         var first = Clamp(bar with { Y = aboveFirst ? above : below }, screen, margin);
@@ -54,6 +98,9 @@ public static class OverlayToolbarLayout
         var second = Clamp(bar with { Y = aboveFirst ? below : above }, screen, margin);
         return second.IntersectsWith(actions) ? first : second;
     }
+
+    private static bool Fits(BarSize bar, RectD screen, double margin) =>
+        bar.Width <= screen.Width - (2 * margin) && bar.Height <= screen.Height - (2 * margin);
 
     private static RectD Clamp(RectD bar, RectD screen, double margin)
     {

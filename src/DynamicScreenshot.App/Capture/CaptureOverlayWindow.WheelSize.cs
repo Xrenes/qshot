@@ -235,7 +235,7 @@ internal partial class CaptureOverlayWindow
             {
                 // Blur over a plain background can look like nothing at all: outline the patch.
                 var outline = new Pen((Brush)FindResource("Brush.Accent"), 1.5 * _scale) { DashStyle = new DashStyle([3, 2], 0) };
-                dc.DrawRectangle(null, outline, AnnotationGeometry.ToRect(obscure.Bounds));
+                dc.DrawGeometry(null, outline, AnnotationGeometry.ObscureOutline(obscure));
             }
         }
 
@@ -306,7 +306,7 @@ internal partial class CaptureOverlayWindow
                 double width = 76 * unit;
                 double height = 50 * unit;
                 var bounds = new RectD(center.X - (width / 2), center.Y - (height / 2), width, height);
-                return new ObscureAnnotation(bounds, o.BlurMode, o.BlurStrength, o.RedactColor) { Id = SizeSampleId };
+                return new ObscureAnnotation(bounds, o.BlurMode, o.BlurStrength, o.RedactColor) { Id = SizeSampleId, Shape = o.ObscureShape == ObscureShape.Ellipse ? ObscureShape.Ellipse : ObscureShape.Rectangle };
             }
 
             default:

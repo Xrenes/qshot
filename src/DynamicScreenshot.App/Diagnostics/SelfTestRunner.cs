@@ -43,6 +43,13 @@ internal static class SelfTestRunner
             results.Add(await RunCaseAsync(name, test));
         }
 
+        if (arguments.WebsiteVideo)
+        {
+            // A video for the landing page, not a test: real input on QRARG's public website, only when asked for.
+            await Run("Video: QShot on the QRARG website, for the landing page", () => UiFlowTests.WebsiteVideoAsync(folder));
+            return FinishRun(folder, results);
+        }
+
         if (arguments.WebsitePictures)
         {
             // Pictures for the landing page, not a test: real input on QRARG's public website, so it runs only when asked for.
@@ -76,6 +83,8 @@ internal static class SelfTestRunner
             await Run("UI: global hotkey Alt + S", UiFlowTests.HotkeyAsync);
             await Run("UI: Print Screen as the default screenshot app", UiFlowTests.PrintScreenAsync);
             await Run("UI: capture overlay — Lightshot select, resize, draw, Esc and finish", () => UiFlowTests.OverlaySelectionAsync(folder));
+            await Run("UI: capture overlay — bars and panels outside the area (stress test)", () => UiFlowTests.BarsOutsideAsync(folder));
+            await Run("UI: capture overlay — blur, pixelate and redact as a rectangle, circle or brush", () => UiFlowTests.ObscureShapesAsync(folder));
             await Run("UI: capture overlay — recolor drawn marks, and the color picker", () => UiFlowTests.OverlayRecolorAsync(folder));
             await Run("UI: capture overlay — magnifier while adjusting, and the wheel sizing tools, text and marks", () => UiFlowTests.OverlayMagnifierAndWheelAsync(folder));
             await Run("UI: capture overlay — drawing tools pause while scrolling and come back", () => UiFlowTests.OverlayToolsPauseAsync(folder));
@@ -90,6 +99,7 @@ internal static class SelfTestRunner
                 await Run("UI: capture overlay — directions on an Edge web page, which can't scroll sideways", () => UiFlowTests.OverlayEdgeDirectionsAsync(folder));
             }
 
+            await Run("UI: welcome window on the first start", () => UiFlowTests.WelcomeAsync(folder));
             await Run("UI: settings window", () => UiFlowTests.SettingsAsync(folder));
             await Run("UI: tray icon opens Settings, no taskbar button", () => UiFlowTests.TrayAsync(folder));
         }

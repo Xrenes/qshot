@@ -19,7 +19,7 @@ namespace DynamicScreenshot.App.Diagnostics;
 /// </summary>
 internal static partial class UiFlowTests
 {
-    private const string PicturesPage = "https://xrenes.github.io/qrarg/projects";
+    private const string PicturesPage = "https://qrarg.com/projects"; // QRARG moved from xrenes.github.io/qrarg
 
     public static Task<(bool Passed, string Details)> WebsitePicturesAsync(string folder) =>
         BrowserFixture.RunOnWebPageAsync(folder, PicturesPage, "QRARG", async (page, _) =>
